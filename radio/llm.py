@@ -20,13 +20,6 @@ SYSTEM_PROMPT = (
 )
 
 
-def _subprocess_env() -> dict:
-    env = dict(os.environ)
-    # If an API key is set, the CLI would bill the API instead of the subscription.
-    env.pop("ANTHROPIC_API_KEY", None)
-    return env
-
-
 async def _run_once(prompt: str, schema: dict) -> dict:
     cmd = [
         config.CLAUDE_BIN, "-p",
@@ -45,7 +38,8 @@ async def _run_once(prompt: str, schema: dict) -> dict:
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
         cwd=tempfile.gettempdir(),  # keep project files / CLAUDE.md out of the context
-        env=_subprocess_env(),
+        # Without ANTHROPIC_API_KEY the CLI uses your subscription instead of billing the API.
+        env={k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"},
     )
     try:
         out, err = await asyncio.wait_for(

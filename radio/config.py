@@ -36,7 +36,7 @@ def _env(name: str, default: str) -> str:
 
 
 def _path(name: str, default: str) -> Path:
-    return ROOT / _env(name, default)  # absolute paths in .env stay absolute
+    return ROOT / Path(_env(name, default)).expanduser()  # absolute paths in .env stay absolute
 
 
 def _range(name: str, default: str) -> Range:
@@ -55,7 +55,10 @@ SENTENCES_FILE = _path("SENTENCES_FILE", "data/sentences.txt")
 PROGRESS_FILE = _path("PROGRESS_FILE", "data/progress.json")
 BACKUP_DIR = _path("BACKUP_DIR", "data/csv_backups")
 AUDIO_CACHE_DIR = _path("AUDIO_CACHE_DIR", "data/audio_cache")
-AUDIO_CACHE_DAYS = float(_env("AUDIO_CACHE_DAYS", "14"))
+AUDIO_CACHE_DAYS = float(_env("AUDIO_CACHE_DAYS", "2"))  # clips are rarely reused: keep briefly
+EPISODES_DIR = _path("EPISODES_DIR", "~/Sync/Korean_Radio")  # point this at a folder that syncs to your phone
+EPISODE_MINUTES = float(_env("EPISODE_MINUTES", "60"))
+EPISODES_KEEP = int(_env("EPISODES_KEEP", "10"))      # older episodes are deleted
 VOCAB_STATUS = _env("VOCAB_STATUS", "1")  # KimchiReader status to train ("learning")
 KNOWN_STATUS = _env("KNOWN_STATUS", "2")  # KimchiReader status meaning "known"
 
@@ -75,7 +78,7 @@ QUIZ_ENGLISH_VOICE = _env("QUIZ_ENGLISH_VOICE", "en-US-GuyNeural")
 
 # --- Pauses (seconds) ---
 GAP_AFTER_SENTENCE = _range("GAP_AFTER_SENTENCE", "5")
-GAP_BETWEEN_ITEMS = _range("GAP_BETWEEN_ITEMS", "1")
+GAP_BETWEEN_ITEMS = _range("GAP_BETWEEN_ITEMS", "10")
 GAP_BETWEEN_SEGMENTS = _range("GAP_BETWEEN_SEGMENTS", "30-90")
 GAP_QUIZ_THINK = _range("GAP_QUIZ_THINK", "22")
 GAP_QUIZ_AFTER_ANSWER = _range("GAP_QUIZ_AFTER_ANSWER", "10")

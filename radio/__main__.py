@@ -3,22 +3,23 @@
 Run with:  uv run -m radio
 """
 import asyncio
-import shutil
-import sys
+import time
 
 from . import audio, config
 from .scheduler import Tracker
-from .segments import Pause, Planner, Speak, load_sentences
+from .segments import Pause, Planner, setup
 
 
 async def producer(planner: Planner, tracker: Tracker, queue: asyncio.Queue) -> None:
+    pruned = time.time()
     while True:
+        if time.time() - pruned > 3600:  # keep the audio cache small during long sessions
+            audio.prune_cache()
+            pruned = time.time()
         segment = None
         try:
             segment = await planner.next_segment()
-            for step in segment.steps:
-                if isinstance(step, Speak):
-                    step.audio = await audio.render(step.text, step.voice, step.rate)
+            await audio.render_all(segment.steps)
         except Exception as e:  # never let a bad segment stop the radio
             print(f"[producer] failed to build a segment: {e}")
             if segment:
@@ -46,15 +47,7 @@ async def consumer(player: audio.Player, tracker: Tracker, queue: asyncio.Queue)
 
 
 async def main() -> None:
-    if not shutil.which(config.CLAUDE_BIN):
-        sys.exit(f"Error: '{config.CLAUDE_BIN}' not found. Install Claude Code and log in first.")
-    tracker = Tracker()
-    if not tracker.words:
-        sys.exit(f"Error: no words with status {config.VOCAB_STATUS} in '{config.VOCAB_FILE}' (missing or empty?).")
-    sentences = load_sentences()
-    if not sentences:
-        sys.exit(f"Error: no sentences found in '{config.SENTENCES_FILE}'.")
-
+    tracker, sentences = setup()
     print(f"Loaded {len(tracker.words)} target words and {len(sentences)} sentences.")
     print(tracker.summary())
     print(f"Using Claude model '{config.CLAUDE_MODEL}' via your subscription.")
@@ -67,12 +60,8 @@ async def main() -> None:
     await asyncio.gather(producer(Planner(tracker, sentences), tracker, queue), consumer(player, tracker, queue))
 
 
-def run() -> None:
+if __name__ == "__main__":
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
         print("\nRadio station turned off. See you next time!")
-
-
-if __name__ == "__main__":
-    run()

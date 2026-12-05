@@ -1,5 +1,6 @@
 """Builds radio segments: each segment is a list of steps (speak a line / stay quiet)."""
 import random
+import shutil
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -57,7 +58,20 @@ def load_sentences(path: Path = config.SENTENCES_FILE) -> list[str]:
     try:
         return [line.strip() for line in path.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
     except FileNotFoundError:
-        sys.exit(f"Error: could not find '{path}'.")
+        return []
+
+
+def setup() -> tuple[Tracker, list[str]]:
+    """Load what the radio and episodes need, or exit with a clear message."""
+    if not shutil.which(config.CLAUDE_BIN):
+        sys.exit(f"Error: '{config.CLAUDE_BIN}' not found. Install Claude Code and log in first.")
+    tracker = Tracker()
+    if not tracker.words:
+        sys.exit(f"Error: no words with status {config.VOCAB_STATUS} in '{config.VOCAB_FILE}' (missing or empty?).")
+    sentences = load_sentences()
+    if not sentences:
+        sys.exit(f"Error: no sentences in '{config.SENTENCES_FILE}' (missing or empty?).")
+    return tracker, sentences
 
 
 # --- Claude output formats ---------------------------------------------------
@@ -103,7 +117,7 @@ class Planner:
         print("[planner] generating introduction...")
         self.blocks_played = 0
         data = await llm.generate_json(
-            "Briefly introduce yourself in Korean as the host of a Korean radio show, in 5-6 "
+            "Briefly introduce yourself in Korean as the host of a Korean radio show, in 2-3 "
             "sentences. Be positive and light-hearted. At the end, briefly mention that the first "
             f"section is about {self.format}. Put the Korean text in 'text'.",
             TEXT_SCHEMA,

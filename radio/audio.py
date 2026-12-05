@@ -36,10 +36,21 @@ async def render(text: str, voice: str, rate: str = "+0%", retries: int = 3) -> 
             await asyncio.sleep(2 * attempt)
 
 
+async def render_all(steps: list, parallel: int = 4) -> None:
+    """Render every Speak step of a segment (a few at a time) and attach the audio file."""
+    limit = asyncio.Semaphore(parallel)
+
+    async def one(step) -> None:
+        async with limit:
+            step.audio = await render(step.text, step.voice, step.rate)
+
+    await asyncio.gather(*(one(s) for s in steps if hasattr(s, "voice")))  # Speak steps only
+
+
 def prune_cache() -> None:
     """Delete cached audio not used in AUDIO_CACHE_DAYS, plus unfinished downloads."""
     cutoff = time.time() - config.AUDIO_CACHE_DAYS * 86400
-    for f in CACHE.glob("*") if CACHE.exists() else []:
+    for f in CACHE.glob("*"):
         if f.suffix == ".part" or f.stat().st_mtime < cutoff:
             f.unlink(missing_ok=True)
 

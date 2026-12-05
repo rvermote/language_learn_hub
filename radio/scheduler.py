@@ -11,6 +11,7 @@ History is kept for words that leave the learning list, so a word that comes bac
 """
 import csv
 import json
+import os
 import random
 import re
 import time
@@ -53,6 +54,8 @@ class Tracker:
         self.known_before: set[str] = set(data.get("known_before", []))  # ever seen as known
         self.words: list[str] = []
         self.reserved: set[str] = set()  # picked for a segment that hasn't played yet
+        self.clock = time.time  # episodes swap in a virtual clock: "when will this be heard"
+        self.autosave = True    # episodes save only once an episode file is written
         if read_vocab:
             self.refresh()
 
@@ -69,9 +72,22 @@ class Tracker:
             print(f"[scheduler] could not read {self.path.name} ({e}); moved it to {backup.name} and started fresh")
             return {}
 
-    def _save(self) -> None:
+    def save(self, merge: bool = True) -> None:
+        """Merge with what is on disk first, so the live radio, episode generation and imports
+        can run side by side: per word the most recent play wins. merge=False overwrites."""
+        try:
+            disk = json.loads(self.path.read_text(encoding="utf-8")) if merge else {}
+        except (OSError, json.JSONDecodeError):
+            disk = {}
+        for w, s in disk.get("heard", {}).items():
+            if s.get("last", 0) > self.heard.get(w, {}).get("last", -1):
+                self.heard[w] = s
+        for w, t in disk.get("added", {}).items():
+            self.added[w] = min(t, self.added.get(w, t))
+        self.known_before.update(disk.get("known_before", []))
+
         data = {"heard": self.heard, "added": self.added, "known_before": sorted(self.known_before)}
-        tmp = self.path.with_suffix(".tmp")
+        tmp = self.path.with_name(f"{self.path.name}.{os.getpid()}.tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
         tmp.replace(self.path)
 
@@ -94,13 +110,14 @@ class Tracker:
         self.vocab_mtime = mtime
         self.known_before.update(w for w, s in statuses.items() if s == config.KNOWN_STATUS)
         before, self.words = set(self.words), words
-        now = time.time()
+        now = self.clock()
         for w in words:
             self.added.setdefault(w, now)
         joined, left = len(set(words) - before), len(before - set(words))
         if before and (joined or left):
             print(f"[scheduler] vocabulary updated: +{joined} learning, -{left} no longer learning")
-        self._save()
+        if self.autosave:
+            self.save()
 
     # --- picking ---
 
@@ -108,7 +125,7 @@ class Tracker:
         """Choose n words: a few unheard words always get a slot (variety), due reviews fill the
         next slots, then more unheard words, then the least recently heard words."""
         self.refresh()
-        now = time.time()
+        now = self.clock()
         free = [w for w in self.words if w not in self.reserved]
         new = self._order_new([w for w in free if w not in self.heard])
         seen = [w for w in free if w in self.heard]
@@ -132,7 +149,7 @@ class Tracker:
     def record(self, word: str) -> None:
         """Count one play of `word` and schedule its next appearance."""
         self.reserved.discard(word)
-        now = time.time()
+        now = self.clock()
         if word not in self.heard:
             start = RETURNING_STEP if word in self.known_before else 0
             self.heard[word] = {"exposures": 0, "step": start, "due": now, "first": now}
@@ -142,14 +159,15 @@ class Tracker:
         if s["due"] <= now:  # heard on time (or late): move up the ladder
             s["due"] = now + INTERVALS[min(s["step"], len(INTERVALS) - 1)]
             s["step"] += 1
-        self._save()
+        if self.autosave:
+            self.save()
 
     def release(self, words: list[str]) -> None:
         """Give back reserved words whose segment was dropped."""
         self.reserved.difference_update(words)
 
     def summary(self) -> str:
-        now = time.time()
+        now = self.clock()
         seen = [w for w in self.words if w in self.heard]
         due = sum(self.heard[w]["due"] <= now for w in seen)
         settled = sum(self.heard[w]["step"] >= len(INTERVALS) for w in seen)
