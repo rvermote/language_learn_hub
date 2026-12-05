@@ -54,24 +54,14 @@ class Segment:
         self.steps.append(Pause(self.gap))
 
 
-def load_sentences(path: Path = config.SENTENCES_FILE) -> list[str]:
-    try:
-        return [line.strip() for line in path.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
-    except FileNotFoundError:
-        return []
-
-
-def setup() -> tuple[Tracker, list[str]]:
+def setup() -> Tracker:
     """Load what the radio and episodes need, or exit with a clear message."""
     if not shutil.which(config.CLAUDE_BIN):
         sys.exit(f"Error: '{config.CLAUDE_BIN}' not found. Install Claude Code and log in first.")
     tracker = Tracker()
     if not tracker.words:
         sys.exit(f"Error: no words with status {config.VOCAB_STATUS} in '{config.VOCAB_FILE}' (missing or empty?).")
-    sentences = load_sentences()
-    if not sentences:
-        sys.exit(f"Error: no sentences in '{config.SENTENCES_FILE}' (missing or empty?).")
-    return tracker, sentences
+    return tracker
 
 
 # --- Claude output formats ---------------------------------------------------
@@ -82,8 +72,7 @@ def _obj(**props) -> dict:
 
 STR = {"type": "string"}
 TEXT_SCHEMA = _obj(text=STR)
-BLOCK_SCHEMA = _obj(transition=STR, items={"type": "array", "items": _obj(korean=STR, word_english=STR, english=STR)})
-QUIZ_SCHEMA = _obj(intro=STR, translations={"type": "array", "items": STR})
+BLOCK_SCHEMA = _obj(transition=STR, recall_intro=STR, items={"type": "array", "items": _obj(korean=STR, word_english=STR, english=STR)})
 
 
 # --- Planner -----------------------------------------------------------------
@@ -91,27 +80,15 @@ QUIZ_SCHEMA = _obj(intro=STR, translations={"type": "array", "items": STR})
 class Planner:
     """Decides what comes next and asks Claude for the content, one segment at a time."""
 
-    def __init__(self, tracker: Tracker, sentences: list[str]):
+    def __init__(self, tracker: Tracker):
         self.tracker = tracker
-        self.sentences = sentences
         self.format = random.choice(BROADCAST_FORMATS)
         self.tone = random.choice(HOST_TONES)
-        self.words_until_quiz = config.WORDS_BETWEEN_QUIZZES.randint()
         self.blocks_played = -1  # -1: intro still to come
 
     async def next_segment(self) -> Segment:
-        if self.blocks_played < 0:
-            build = self._intro
-        elif self.words_until_quiz <= 0:
-            self.words_until_quiz = config.WORDS_BETWEEN_QUIZZES.randint()
-            build = self._quiz
-        else:
-            build = self._word_block
-        try:
-            return await build()
-        except llm.LLMError as e:
-            print(f"[planner] Claude unavailable ({e}); playing your own sentences instead")
-            return self._fallback()
+        """Raises llm.LLMError when Claude is unavailable; the caller retries later."""
+        return await (self._intro() if self.blocks_played < 0 else self._word_block())
 
     async def _intro(self) -> Segment:
         print("[planner] generating introduction...")
@@ -142,7 +119,10 @@ class Planner:
                 "- word_english: the English meaning of the word as it is used in that sentence\n"
                 "- english: a natural English translation of the sentence\n"
                 "Also write 'transition': one Korean sentence in which the host announces that we "
-                f"are moving on to a new segment about {self.format}.",
+                f"are moving on to a new segment about {self.format}.\n"
+                "Also write 'recall_intro': one short, simple Korean sentence in which the host "
+                "invites listeners to try saying a few of these sentences in Korean themselves "
+                "when they hear them in English.",
                 BLOCK_SCHEMA,
             )
         except BaseException:
@@ -159,38 +139,23 @@ class Planner:
                 Speak(f"{item['word_english']}\n\n{item['english']}", config.ENGLISH_VOICE),
                 Pause(config.GAP_BETWEEN_ITEMS),
             ]
+        steps += self._recall([item for _, item in items], data["recall_intro"])
         self.blocks_played += 1
-        self.words_until_quiz -= len(items)
         return Segment(f"block: {self.format}", steps, [w for w, _ in items])
 
-    async def _quiz(self) -> Segment:
-        print("[planner] generating translation quiz...")
-        chosen = random.sample(self.sentences, min(config.QUIZ_SENTENCES.randint(), len(self.sentences)))
-        numbered = "\n".join(f"{i}. {s}" for i, s in enumerate(chosen, 1))
-        data = await llm.generate_json(
-            "As a Korean radio host, write 'intro': one or two Korean sentences announcing a "
-            "translation challenge where listeners hear an English sentence and try to say it "
-            "in Korean themselves before hearing the answer.\n"
-            "Then write 'translations': a natural English translation of each of these Korean "
-            f"sentences, in the same order, one string per sentence:\n{numbered}",
-            QUIZ_SCHEMA,
-        )
-        if len(data["translations"]) != len(chosen):
-            raise llm.LLMError("quiz translations did not match the number of sentences")
-
-        steps = [Speak(data["intro"], config.HOST_VOICE, "-15%"), Pause(BEAT)]
-        for korean, english in zip(chosen, data["translations"]):
+    @staticmethod
+    def _recall(items: list[dict], intro: str) -> list:
+        """Replay a few of the block's sentences English-first, with time to say them in Korean.
+        The words are not recorded again: they were heard minutes ago in this same block."""
+        chosen = random.sample(items, min(config.RECALL_SENTENCES.randint(), len(items)))
+        if not chosen:
+            return []
+        steps = [Speak(intro, config.HOST_VOICE, "-15%"), Pause(BEAT)]
+        for item in chosen:
             steps += [
-                Speak(english, config.QUIZ_ENGLISH_VOICE, "-25%"),
-                Pause(config.GAP_QUIZ_THINK),
-                Speak(korean, config.ANSWER_VOICE, "-45%"),
-                Pause(config.GAP_QUIZ_AFTER_ANSWER),
+                Speak(item["english"], config.ENGLISH_VOICE),
+                Pause(config.GAP_RECALL_THINK),
+                Speak(item["korean"], config.HOST_VOICE, config.VOICE_RATE),
+                Pause(config.GAP_BETWEEN_ITEMS),
             ]
-        return Segment("translation quiz", steps)
-
-    def _fallback(self) -> Segment:
-        """Offline content: a few of your own sentences, read slowly, no Claude needed."""
-        steps = []
-        for s in random.sample(self.sentences, min(3, len(self.sentences))):
-            steps += [Speak(s, config.ANSWER_VOICE, "-30%"), Pause(config.GAP_QUIZ_AFTER_ANSWER)]
-        return Segment("fallback sentences", steps)
+        return steps

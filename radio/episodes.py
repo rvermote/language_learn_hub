@@ -20,11 +20,11 @@ from .segments import Planner, Speak, setup
 MAX_FAILURES = 3
 
 
-async def build(tracker: Tracker, sentences: list[str], start: float, minutes: float) -> tuple[bytes, float]:
+async def build(tracker: Tracker, start: float, minutes: float) -> tuple[bytes, float]:
     """Return (audio, end time) for one episode on a virtual timeline starting at `start`."""
     now = start
     tracker.clock = lambda: now
-    planner = Planner(tracker, sentences)
+    planner = Planner(tracker)
     out, failures = bytearray(), 0
     while now - start < minutes * 60:
         segment = None
@@ -54,7 +54,7 @@ async def build(tracker: Tracker, sentences: list[str], start: float, minutes: f
 
 
 async def main_async(count: int, minutes: float) -> None:
-    tracker, sentences = setup()
+    tracker = setup()
     config.EPISODES_DIR.mkdir(parents=True, exist_ok=True)
     audio.prune_cache()
     print(tracker.summary())
@@ -64,7 +64,7 @@ async def main_async(count: int, minutes: float) -> None:
     stamp = time.localtime(start)  # one timestamp for the whole batch: names and titles match
     for i in range(1, count + 1):
         print(f"\nEpisode {i}/{count}")
-        data, start = await build(tracker, sentences, start, minutes)
+        data, start = await build(tracker, start, minutes)
         path = config.EPISODES_DIR / f"korean-radio-{time.strftime('%Y%m%d-%H%M', stamp)}-{i:02d}.mp3"
         mp3.write(path, data, title=f"{time.strftime('%Y-%m-%d %H:%M', stamp)} · {i}/{count}", track=i)
         tracker.save()

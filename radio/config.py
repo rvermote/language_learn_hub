@@ -51,7 +51,6 @@ def _rate(name: str, default: str) -> str:
 
 # --- Files ---
 VOCAB_FILE = _path("VOCAB_FILE", "data/word-statuses.csv")
-SENTENCES_FILE = _path("SENTENCES_FILE", "data/sentences.txt")
 PROGRESS_FILE = _path("PROGRESS_FILE", "data/progress.json")
 BACKUP_DIR = _path("BACKUP_DIR", "data/csv_backups")
 AUDIO_CACHE_DIR = _path("AUDIO_CACHE_DIR", "data/audio_cache")
@@ -72,21 +71,17 @@ CLAUDE_RETRIES = int(_env("CLAUDE_RETRIES", "3"))
 PLAYBACK_VOLUME = float(_env("PLAYBACK_VOLUME", "0.5"))
 VOICE_RATE = _rate("VOICE_RATE", "+0%")
 HOST_VOICE = _env("HOST_VOICE", "ko-KR-SunHiNeural")
-ANSWER_VOICE = _env("ANSWER_VOICE", "ko-KR-InJoonNeural")
 ENGLISH_VOICE = _env("ENGLISH_VOICE", "en-US-AriaNeural")
-QUIZ_ENGLISH_VOICE = _env("QUIZ_ENGLISH_VOICE", "en-US-GuyNeural")
 
 # --- Pauses (seconds) ---
 GAP_AFTER_SENTENCE = _range("GAP_AFTER_SENTENCE", "5")
 GAP_BETWEEN_ITEMS = _range("GAP_BETWEEN_ITEMS", "10")
-GAP_BETWEEN_SEGMENTS = _range("GAP_BETWEEN_SEGMENTS", "30-90")
-GAP_QUIZ_THINK = _range("GAP_QUIZ_THINK", "22")
-GAP_QUIZ_AFTER_ANSWER = _range("GAP_QUIZ_AFTER_ANSWER", "10")
+GAP_BETWEEN_SEGMENTS = _range("GAP_BETWEEN_SEGMENTS", "40-50")
+GAP_RECALL_THINK = _range("GAP_RECALL_THINK", "20")
 
 # --- Structure ---
-WORDS_PER_BLOCK = _range("WORDS_PER_BLOCK", "5-7")
-WORDS_BETWEEN_QUIZZES = _range("WORDS_BETWEEN_QUIZZES", "18-22")
-QUIZ_SENTENCES = _range("QUIZ_SENTENCES", "3-4")
+WORDS_PER_BLOCK = _range("WORDS_PER_BLOCK", "17-29")
+RECALL_SENTENCES = _range("RECALL_SENTENCES", "2-3")  # sentences replayed English-first at the end of a block; 0 = off
 
 # --- Spaced repetition ---
 NEW_WORDS_MIN_PER_BLOCK = int(_env("NEW_WORDS_MIN_PER_BLOCK", "2"))

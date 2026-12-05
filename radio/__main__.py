@@ -20,8 +20,8 @@ async def producer(planner: Planner, tracker: Tracker, queue: asyncio.Queue) -> 
         try:
             segment = await planner.next_segment()
             await audio.render_all(segment.steps)
-        except Exception as e:  # never let a bad segment stop the radio
-            print(f"[producer] failed to build a segment: {e}")
+        except Exception as e:  # never let a bad segment stop the radio (e.g. Claude or edge-tts offline)
+            print(f"[producer] failed to build a segment, retrying shortly: {e}")
             if segment:
                 tracker.release(segment.words)
             await asyncio.sleep(10)
@@ -47,8 +47,8 @@ async def consumer(player: audio.Player, tracker: Tracker, queue: asyncio.Queue)
 
 
 async def main() -> None:
-    tracker, sentences = setup()
-    print(f"Loaded {len(tracker.words)} target words and {len(sentences)} sentences.")
+    tracker = setup()
+    print(f"Loaded {len(tracker.words)} target words.")
     print(tracker.summary())
     print(f"Using Claude model '{config.CLAUDE_MODEL}' via your subscription.")
     audio.prune_cache()
@@ -57,7 +57,7 @@ async def main() -> None:
 
     print(f"Starting your Korean immersion radio at {config.PLAYBACK_VOLUME * 100:.0f}% volume.")
     print("Press Ctrl+C to stop.\n")
-    await asyncio.gather(producer(Planner(tracker, sentences), tracker, queue), consumer(player, tracker, queue))
+    await asyncio.gather(producer(Planner(tracker), tracker, queue), consumer(player, tracker, queue))
 
 
 if __name__ == "__main__":

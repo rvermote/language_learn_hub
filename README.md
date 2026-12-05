@@ -3,7 +3,8 @@
 A low-intensity background "radio" for passive Korean listening. It takes the words you are
 learning in KimchiReader, has Claude write short radio segments around them, reads them aloud
 (Korean, then English), and leaves deliberate quiet gaps so it stays easy to have on while
-doing other things.
+doing other things. Each block ends with a short recall round: a few of its sentences come back
+in English first, with a pause to say them in Korean yourself before you hear the answer.
 
 ## Running
 
@@ -57,7 +58,6 @@ data/     your personal files; gitignored
 | File in `data/` | What it is |
 |---|---|
 | `word-statuses.csv` | KimchiReader word-status export (`word,status`; 1 = learning, 2 = known, 3 = ignored). Read only. |
-| `sentences.txt` | Your own Korean sentences, one per line, used for the translation quiz and as offline fallback. |
 | `progress.json` | What the radio has played and when (created automatically). |
 | `csv_backups/` | The last 10 versions of `word-statuses.csv`, kept by the import script. |
 | `audio_cache/` | Generated audio clips (~22 MB per hour of listening), deleted after 2 days unused. |
@@ -122,10 +122,9 @@ radio and episode generation before resetting.
 | `GAP_AFTER_SENTENCE` | `5` | Seconds between a Korean sentence and its translation |
 | `GAP_BETWEEN_ITEMS` | `10` | Seconds after each translation, to let the pair sink in before the next sentence |
 | `GAP_BETWEEN_SEGMENTS` | `30-90` | Quiet break after each block (a range picks a random value) |
-| `GAP_QUIZ_THINK` | `22` | Time to translate in your head during the quiz |
-| `GAP_QUIZ_AFTER_ANSWER` | `10` | Pause after each quiz answer |
 | `WORDS_PER_BLOCK` | `5-7` | Words per segment |
-| `WORDS_BETWEEN_QUIZZES` | `18-22` | How often the translation quiz comes up |
+| `RECALL_SENTENCES` | `2-3` | Sentences from the block replayed English-first at its end, to say in Korean yourself (`0` = off) |
+| `GAP_RECALL_THINK` | `20` | Seconds to say a recall sentence in your head before the Korean answer |
 | `NEW_WORDS_MIN_PER_BLOCK` | `2` | Slots per block reserved for words not heard yet |
 | `SRS_INTERVALS` | `10m,1h,1d,2d,4d,7d` | Gaps between plays; the last one repeats |
 | `RETURNING_START` | `1d` | Where previously known words start on that ladder |
@@ -133,7 +132,7 @@ radio and episode generation before resetting.
 | `EPISODE_MINUTES` | `60` | Default episode length |
 | `EPISODES_KEEP` | `10` | How many episodes to keep |
 | `AUDIO_CACHE_DAYS` | `2` | How long unused audio clips are kept |
-| `HOST_VOICE`, `ANSWER_VOICE`, `ENGLISH_VOICE`, `QUIZ_ENGLISH_VOICE` | edge-tts voices | Any `edge-tts --list-voices` name |
+| `HOST_VOICE`, `ENGLISH_VOICE` | edge-tts voices | Any `edge-tts --list-voices` name |
 
 ## Code (`radio/`)
 
