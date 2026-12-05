@@ -1,30 +1,8 @@
 #!/usr/bin/env bash
-# run.sh
-
+# Double-click to start the radio (macOS/Linux). Needs uv: https://docs.astral.sh/uv/
 set -e
-
 cd "$(dirname "$0")"
+command -v uv >/dev/null || { echo "uv is not installed. Install it with: brew install uv"; exit 1; }
 
-# 1. Check if .env exists
-if [ ! -f ".env" ]; then
-    echo "Error: .env file not found."
-    echo "Please create a .env file with necessary env variables."
-    exit 1
-fi
-
-# 2. Set up the Python virtual environment
-if [ ! -d "venv" ]; then
-    echo "Creating virtual environment..."
-    python3 -m venv venv
-fi
-
-echo "Activating virtual environment..."
-source venv/bin/activate
-
-# 3. Install/update dependencies
-echo "Installing dependencies..."
-pip install -r requirements.txt -q --no-cache-dir --no-binary :all:
-
-# 4. Run the Python script
-echo "Starting Korean Immersion Radio..."
-python main.py
+uv run -m radio.import_words --auto || echo "Word import skipped (see message above)."
+uv run -m radio
